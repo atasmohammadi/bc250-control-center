@@ -1,0 +1,74 @@
+# Maintainer: BC-250 Community
+# Update `url` and `source` with your GitHub repository before publishing to AUR.
+pkgname=bc250-control-center
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="All-in-one GTK4/Libadwaita tuner, provisioner, benchmark & telemetry suite for AMD BC-250"
+arch=('any')
+url="https://github.com/OWNER/bc250-control-center"
+license=('MIT')
+depends=(
+    'python>=3.9'
+    'python-gobject'
+    'python-cairo'
+    'gtk4'
+    'libadwaita'
+    'polkit'
+)
+optdepends=(
+    'gtk-layer-shell: Always-on top-right Wayland performance HUD'
+    'umr: Live 40-CU / WGP GPU unlock management'
+    'cyan-skillfish-governor-smu: Dynamic GPU clock and voltage scaling'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    local src_root="${srcdir}/${pkgname}-${pkgver}"
+    local libdir="/usr/lib/${pkgname}"
+
+    install -dm755 "${pkgdir}${libdir}" "${pkgdir}/usr/bin"
+    cp -r "${src_root}/bc250_cc" "${src_root}/scripts" "${src_root}/assets" "${pkgdir}${libdir}/"
+    find "${pkgdir}${libdir}" -name '__pycache__' -exec rm -rf {} +
+    chmod -R u=rwX,go=rX "${pkgdir}${libdir}"
+    chmod 755 "${pkgdir}${libdir}/scripts/"*
+    python3 -m compileall -q "${pkgdir}${libdir}/bc250_cc"
+
+    # Non-symlink direct launchers so pkexec realpath() matches Polkit policy exactly
+    cat > "${pkgdir}/usr/bin/bc250-control-center" <<EOF
+#!/usr/bin/python3
+import sys
+sys.path.insert(0, "${libdir}")
+from bc250_cc.ui.app import main
+if __name__ == "__main__":
+    raise SystemExit(main())
+EOF
+    chmod 755 "${pkgdir}/usr/bin/bc250-control-center"
+
+    cat > "${pkgdir}/usr/bin/bc250-cc-helper" <<EOF
+#!/usr/bin/python3 -B
+import sys
+sys.path.insert(0, "${libdir}")
+from bc250_cc.helper import main
+if __name__ == "__main__":
+    raise SystemExit(main())
+EOF
+    chmod 755 "${pkgdir}/usr/bin/bc250-cc-helper"
+
+    install -dm755 "${pkgdir}/usr/share/applications"
+    sed 's|^Exec=.*|Exec=/usr/bin/bc250-control-center|' \
+        "${src_root}/assets/bc250-control-center.desktop" \
+        > "${pkgdir}/usr/share/applications/io.github.bc250.ControlCenter.desktop"
+    chmod 644 "${pkgdir}/usr/share/applications/io.github.bc250.ControlCenter.desktop"
+
+    install -Dm644 "${src_root}/assets/bc250-control-center.svg" \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/bc250-control-center.svg"
+
+    install -dm755 "${pkgdir}/usr/share/polkit-1/actions"
+    sed 's|/usr/local/bin/bc250-cc-helper|/usr/bin/bc250-cc-helper|' \
+        "${src_root}/assets/io.github.bc250.controlcenter.policy" \
+        > "${pkgdir}/usr/share/polkit-1/actions/io.github.bc250.controlcenter.policy"
+    chmod 644 "${pkgdir}/usr/share/polkit-1/actions/io.github.bc250.controlcenter.policy"
+
+    install -Dm644 "${src_root}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

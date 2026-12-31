@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>BC-250 Control Center</vendor>
+  <action id="io.github.bc250.controlcenter.helper">
+    <description>Apply AMD BC-250 hardware tuning, unlock, and service changes</description>
+    <message>Authentication is required to apply AMD BC-250 SMU, GPU governor, CU, fan, or service settings.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/bc250-cc-helper</annotate>
+  </action>
+</policyconfig>

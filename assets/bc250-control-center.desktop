@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=BC-250 Control Center
+Comment=Tune CPU/GPU clocks, voltage curves, 8-core & 40-CU unlocks, fan curves, benchmarks, and telemetry for AMD BC-250
+Exec=/usr/local/bin/bc250-control-center
+Icon=bc250-control-center
+Terminal=false
+Type=Application
+Categories=System;Settings;HardwareSettings;Monitor;
+Keywords=bc250;amd;overclock;undervolt;fan;gpu;cpu;benchmark;telemetry;
+StartupWMClass=io.github.bc250.ControlCenter

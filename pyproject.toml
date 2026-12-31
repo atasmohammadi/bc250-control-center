@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bc250-control-center"
+version = "1.0.0"
+description = "All-in-one GTK4/Libadwaita tuning, provisioning, benchmarking, and telemetry suite for AMD BC-250"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = [
+    "tomli>=2.0; python_version < '3.11'",
+]
+authors = [{ name = "BC-250 Community" }]
+keywords = ["amd", "bc250", "cyan-skillfish", "overclock", "undervolt", "linux", "gtk4"]
+
+[project.scripts]
+bc250-control-center = "bc250_cc.ui.app:main"
+bc250-cc-helper = "bc250_cc.helper:main"
+
+[tool.setuptools.packages.find]
+include = ["bc250_cc*"]
+
+[tool.setuptools.package-data]
+"bc250_cc.ui" = ["style.css"]
