@@ -84,7 +84,7 @@ class Bc250ControlWindow(Adw.ApplicationWindow):
             ("cpu", "CPU OC & 8-Core", "computer-symbolic", self.tab_cpu),
             ("gpu", "GPU V/F & Governor", "video-display-symbolic", self.tab_gpu),
             ("cu", "GPU 40-CU Matrix", "view-grid-symbolic", self.tab_cu),
-            ("cooling", "Cooling & Fan Curve", "weather-windy-symbolic", self.tab_cooling),
+            ("cooling", "Cooling & Fan Curve", "preferences-system-symbolic", self.tab_cooling),
             ("bench", "Bench & Stress Lab", "media-playback-start-symbolic", self.tab_bench),
             ("logs", "Tuning Log & CSV", "document-open-recent-symbolic", self.tab_logs),
             ("provision", "Install & Services", "system-run-symbolic", self.tab_provision),

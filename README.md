@@ -15,6 +15,25 @@ An all-in-one native **GTK 4 / Libadwaita** tuning, unlocking, provisioning, ben
 
 ---
 
+## Screenshots
+
+### Dashboard & Live Telemetry
+![BC-250 Control Center Dashboard](docs/screenshots/dashboard.png)
+
+| GPU V/F Curve & Governor | CPU OC, Undervolt & 8-Core Unlock |
+|---|---|
+| ![GPU V/F Curve Editor](docs/screenshots/gpu-vf-curve.png) | ![CPU OC and Per-Core Clocks](docs/screenshots/cpu-oc.png) |
+
+| GPU 40-CU / WGP Matrix | Cooling & Dynamic Fan Curve |
+|---|---|
+| ![GPU 40-CU Matrix](docs/screenshots/cu-matrix.png) | ![Cooling and Fan Curve](docs/screenshots/cooling-fan.png) |
+
+| Benchmarks & Stress Test Lab | Fresh-Install Provisioner & Services |
+|---|---|
+| ![Benchmark and Stress Lab](docs/screenshots/bench-stress.png) | ![Install and Services](docs/screenshots/install-services.png) |
+
+---
+
 ## Features
 
 - **Dashboard & Live Telemetry Graphs**
