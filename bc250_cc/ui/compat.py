@@ -42,6 +42,10 @@ class CompatSwitchRow:
         else:
             self._switch.set_active(active)
 
+    def connect_active(self, callback: Callable[..., None]) -> None:
+        target = self.widget if self._is_native else self._switch
+        target.connect("notify::active", callback)
+
 
 def make_switch_row(title: str, subtitle: str = "") -> CompatSwitchRow:
     return CompatSwitchRow(title=title, subtitle=subtitle)

@@ -26,6 +26,7 @@ from .tab_cpu import CpuTab
 from .tab_cu import CuUnlockTab
 from .tab_dashboard import DashboardTab
 from .tab_gpu import GpuTab
+from .tab_hud import HudTab
 from .tab_logs import LogsTab
 from .tab_provision import ProvisionTab
 
@@ -75,6 +76,7 @@ class Bc250ControlWindow(Adw.ApplicationWindow):
         self.tab_gpu = GpuTab(self)
         self.tab_cu = CuUnlockTab(self)
         self.tab_cooling = CoolingTab(self)
+        self.tab_hud = HudTab(self)
         self.tab_bench = BenchTab(self)
         self.tab_logs = LogsTab(self)
         self.tab_provision = ProvisionTab(self)
@@ -85,6 +87,7 @@ class Bc250ControlWindow(Adw.ApplicationWindow):
             ("gpu", "GPU V/F & Governor", "video-display-symbolic", self.tab_gpu),
             ("cu", "GPU 40-CU Matrix", "view-grid-symbolic", self.tab_cu),
             ("cooling", "Cooling & Fan Curve", "preferences-system-symbolic", self.tab_cooling),
+            ("hud", "Overlay HUD", "view-fullscreen-symbolic", self.tab_hud),
             ("bench", "Bench & Stress Lab", "media-playback-start-symbolic", self.tab_bench),
             ("logs", "Tuning Log & CSV", "document-open-recent-symbolic", self.tab_logs),
             ("provision", "Install & Services", "system-run-symbolic", self.tab_provision),
@@ -223,6 +226,7 @@ class Bc250ControlWindow(Adw.ApplicationWindow):
         self.tab_cpu.update_telemetry(snap)
         self.tab_gpu.update_telemetry(snap)
         self.tab_cooling.update_telemetry(snap)
+        self.tab_hud.update_telemetry(snap)
 
         if self.csv_logger.is_recording:
             self.csv_logger.write(snap, profile=self.active_profile_name)

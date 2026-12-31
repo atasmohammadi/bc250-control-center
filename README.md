@@ -57,8 +57,9 @@ An all-in-one native **GTK 4 / Libadwaita** tuning, unlocking, provisioning, ben
 - **Tuning History Leaderboard & 1 Hz CSV Logger**
   - Every benchmark/stress run is saved to SQLite with your full CPU/GPU/CU config snapshot, peak temps, clock stretch %, and **Efficiency (`Score / Watt`)** — sort by best score, best efficiency, or coolest temps, and export **CSV** or **Markdown** reports.
   - Continuous 1 Hz telemetry CSV recorder for gameplay & thermal analysis.
-- **Fresh-Install Provisioner & Always-On Wayland HUD**
-  - On a brand-new Linux install, provisions all exact boot scripts & systemd services plus the lightweight always-on top-right Wayland HUD (`bc250-hud.py` showing FPS, CPU/GPU % & GHz, temps, accurate unified VRAM/RAM/MEM %, and Watts).
+- **Fresh-Install Provisioner & Always-On Wayland Overlay HUD**
+  - On a brand-new Linux install, provisions all exact boot scripts & systemd services plus the lightweight click-through Wayland HUD ([scripts/bc250-hud.py](scripts/bc250-hud.py) → `~/.local/bin/bc250-hud.py`, configured by `~/.config/bc250-hud.json`) showing **FPS**, **CPU/GPU % & GHz & °C**, accurate unified **VRAM / RAM / MEM %**, **Fan PWM %** (and optional RPM), and **Socket Watts**.
+  - Dedicated **Overlay HUD** tab in the app with a **live preview**, corner anchor (`Top Right`, `Top Left`, `Bottom Right`, `Bottom Left`), margins, font size, background opacity, corner radius, refresh interval, text color presets/hex picker, per-metric toggles, quick presets (**Default**, **Gaming Minimal**, **All Metrics**), and one-click service install/start/restart/stop.
 
 ---
 
@@ -154,7 +155,7 @@ This installs and enables:
 - `bc250-cu-live-manager.service` → `/usr/local/bin/bc250-cu-live-manager` + `/etc/bc250-cu-live-manager.conf`
 - `bc250-fan-curve.service` → `/usr/local/sbin/bc250-fan-curve.py` + `/etc/bc250-fan-curve.json`
 - `/etc/cyan-skillfish-governor-smu/config.toml` (with `fix-freq = true` enabled by default!)
-- `bc250-hud.service` (user service) → `~/.local/bin/bc250-hud.py`
+- `bc250-hud.service` (user service) → `~/.local/bin/bc250-hud.py` + `~/.config/bc250-hud.json` (customizable live from the **Overlay HUD** tab)
 
 ### Step 4: How the Cold-Boot 8-Core Unlock Works
 

@@ -20,10 +20,20 @@ from bc250_cc.configs import (
     load_cu_masks_config,
     load_fan_curve_config,
     load_governor_config,
+    load_hud_config,
     load_smu_oc_config,
+    sanitize_hud_config,
+    save_hud_config,
     validate_cu_masks,
 )
-from bc250_cc.constants import DEFAULT_CU_MASKS, DEFAULT_FAN_CURVE, DEFAULT_GOVERNOR, DEFAULT_SMU_OC, STOCK_CU_MASKS
+from bc250_cc.constants import (
+    DEFAULT_CU_MASKS,
+    DEFAULT_FAN_CURVE,
+    DEFAULT_GOVERNOR,
+    DEFAULT_HUD_CONFIG,
+    DEFAULT_SMU_OC,
+    STOCK_CU_MASKS,
+)
 from bc250_cc.logger import TelemetryCsvLogger, TuningHistoryDB, TuningRunRecord
 from bc250_cc.smu import mv_to_vid, pack_s16, vid_to_mv
 from bc250_cc.telemetry import TelemetryCollector, TelemetrySnapshot
@@ -100,6 +110,49 @@ class TestCoreModules(unittest.TestCase):
             p = Path(td) / "cu.conf"
             p.write_text(format_cu_masks_conf([0x1F, 0x0F, 0x1F, 0x07]))
             self.assertEqual(load_cu_masks_config(p), [0x1F, 0x0F, 0x1F, 0x07])
+
+    def test_hud_config_roundtrip_and_sanitization(self):
+        self.assertTrue(DEFAULT_HUD_CONFIG["show_fan_pct"])
+        self.assertFalse(DEFAULT_HUD_CONFIG["show_fan_rpm"])
+        self.assertEqual(DEFAULT_HUD_CONFIG["position"], "top-right")
+
+        bad = sanitize_hud_config(
+            {
+                "position": "center-invalid",
+                "margin_x": -50,
+                "margin_y": 999,
+                "font_size": 99,
+                "opacity": 3.5,
+                "border_radius": -4,
+                "text_color": "red; background:url(x)",
+                "update_ms": 10,
+                "show_fan_pct": False,
+                "show_fan_rpm": True,
+                "unknown_key": "ignored",
+            }
+        )
+        self.assertEqual(bad["position"], "top-right")
+        self.assertEqual(bad["margin_x"], 0)
+        self.assertEqual(bad["margin_y"], 128)
+        self.assertEqual(bad["font_size"], 20)
+        self.assertEqual(bad["opacity"], 1.0)
+        self.assertEqual(bad["border_radius"], 0)
+        self.assertEqual(bad["text_color"], "#eef2f7")
+        self.assertEqual(bad["update_ms"], 250)
+        self.assertFalse(bad["show_fan_pct"])
+        self.assertTrue(bad["show_fan_rpm"])
+        self.assertNotIn("unknown_key", bad)
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bc250-hud.json"
+            saved = save_hud_config({"position": "bottom-left", "font_size": 11, "text_color": "#7dd3fc", "show_fan_rpm": True}, p)
+            loaded = load_hud_config(p)
+            self.assertEqual(loaded, saved)
+            self.assertEqual(loaded["position"], "bottom-left")
+            self.assertEqual(loaded["font_size"], 11)
+            self.assertEqual(loaded["text_color"], "#7dd3fc")
+            self.assertTrue(loaded["show_fan_pct"])
+            self.assertTrue(loaded["show_fan_rpm"])
 
     def test_logger_and_history_db(self):
         with tempfile.TemporaryDirectory() as td:

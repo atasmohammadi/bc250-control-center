@@ -32,6 +32,7 @@ from .constants import (
     DEFAULT_CU_MASKS,
     DEFAULT_FAN_CURVE,
     DEFAULT_GOVERNOR,
+    DEFAULT_HUD_CONFIG,
     DEFAULT_SMU_OC,
     FAN_CURVE_CONF,
     FAN_CURVE_SCRIPT,
@@ -46,6 +47,7 @@ from .constants import (
     GPU_VOLT_MIN,
     SMU_OC_CONF,
     USER_DATA_DIR,
+    USER_HUD_CONF,
     USER_PROFILES_FILE,
 )
 
@@ -398,6 +400,51 @@ def format_cu_masks_conf(masks: List[int]) -> str:
 def count_active_cus(masks: List[int]) -> int:
     """Each bit in a 5-bit WGP mask equals 1 WGP = 2 CUs (max 4 * 5 * 2 = 40 CUs)."""
     return sum(bin(int(m) & 0x1F).count("1") * 2 for m in masks[:4])
+
+
+# ---------------- Always-On Wayland HUD (~/.config/bc250-hud.json) ----------------
+
+_ALLOWED_HUD_POSITIONS = ("top-right", "top-left", "bottom-right", "bottom-left")
+
+
+def sanitize_hud_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    out = copy.deepcopy(DEFAULT_HUD_CONFIG)
+    if isinstance(cfg, dict):
+        for k, v in cfg.items():
+            if k in out:
+                out[k] = v
+    pos = str(out.get("position", "top-right"))
+    out["position"] = pos if pos in _ALLOWED_HUD_POSITIONS else "top-right"
+    out["margin_x"] = _safe_int(out.get("margin_x"), 6, 0, 128)
+    out["margin_y"] = _safe_int(out.get("margin_y"), 6, 0, 128)
+    out["font_size"] = _safe_int(out.get("font_size"), 9, 7, 20)
+    out["opacity"] = round(_safe_float(out.get("opacity"), 0.72, 0.0, 1.0), 2)
+    out["border_radius"] = _safe_int(out.get("border_radius"), 5, 0, 20)
+    out["update_ms"] = _safe_int(out.get("update_ms"), 1000, 250, 5000)
+    col = str(out.get("text_color", "#eef2f7")).strip()
+    if not (len(col) == 7 and col.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in col[1:])):
+        col = "#eef2f7"
+    out["text_color"] = col
+    for k in list(DEFAULT_HUD_CONFIG.keys()):
+        if k.startswith("show_"):
+            out[k] = bool(out.get(k, DEFAULT_HUD_CONFIG[k]))
+    return out
+
+
+def load_hud_config(path: Path = USER_HUD_CONF) -> Dict[str, Any]:
+    if not path.exists():
+        return copy.deepcopy(DEFAULT_HUD_CONFIG)
+    try:
+        data = json.loads(path.read_text())
+        return sanitize_hud_config(data if isinstance(data, dict) else {})
+    except Exception:
+        return copy.deepcopy(DEFAULT_HUD_CONFIG)
+
+
+def save_hud_config(cfg: Dict[str, Any], path: Path = USER_HUD_CONF) -> Dict[str, Any]:
+    clean = sanitize_hud_config(cfg)
+    _write_user_json_atomic(path, clean)
+    return clean
 
 
 # ---------------- User Profiles ----------------

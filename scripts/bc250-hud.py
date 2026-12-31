@@ -3,6 +3,7 @@ import ctypes
 import ctypes.util
 import fcntl
 import glob
+import json
 import os
 import struct
 import sys
@@ -67,6 +68,88 @@ _GRBM_STATUS_DWORD_OFFSET = 0x2004
 _GRBM_GUI_ACTIVE_BIT = 0x80000000
 
 
+HUD_CONFIG_PATH = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"),
+    "bc250-hud.json",
+)
+
+DEFAULT_HUD_CONFIG = {
+    "position": "top-right",  # top-right, top-left, bottom-right, bottom-left
+    "margin_x": 6,
+    "margin_y": 6,
+    "font_size": 9,
+    "opacity": 0.72,
+    "border_radius": 5,
+    "text_color": "#eef2f7",
+    "update_ms": 1000,
+    "show_fps": True,
+    "show_cpu_pct": True,
+    "show_cpu_ghz": True,
+    "show_cpu_temp": True,
+    "show_gpu_pct": True,
+    "show_gpu_ghz": True,
+    "show_gpu_temp": True,
+    "show_vram": True,
+    "show_ram": True,
+    "show_mem": True,
+    "show_mem_pct": True,
+    "show_fan_pct": True,
+    "show_fan_rpm": False,
+    "show_power": True,
+}
+
+
+def _safe_int(val, default, lo, hi):
+    if isinstance(val, bool):
+        return default
+    try:
+        return max(lo, min(hi, int(round(float(val)))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(val, default, lo, hi):
+    if isinstance(val, bool):
+        return default
+    try:
+        v = float(val)
+        if v != v or v in (float("inf"), float("-inf")):
+            return default
+        return max(lo, min(hi, v))
+    except (TypeError, ValueError):
+        return default
+
+
+def load_hud_config(path=HUD_CONFIG_PATH):
+    cfg = dict(DEFAULT_HUD_CONFIG)
+    try:
+        if os.path.exists(path):
+            with open(path, "r") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                cfg.update(data)
+    except Exception:
+        pass
+    pos = str(cfg.get("position", "top-right"))
+    if pos not in ("top-right", "top-left", "bottom-right", "bottom-left"):
+        pos = "top-right"
+    cfg["position"] = pos
+    cfg["margin_x"] = _safe_int(cfg.get("margin_x"), 6, 0, 128)
+    cfg["margin_y"] = _safe_int(cfg.get("margin_y"), 6, 0, 128)
+    cfg["font_size"] = _safe_int(cfg.get("font_size"), 9, 7, 20)
+    cfg["opacity"] = round(_safe_float(cfg.get("opacity"), 0.72, 0.0, 1.0), 2)
+    cfg["border_radius"] = _safe_int(cfg.get("border_radius"), 5, 0, 20)
+    cfg["update_ms"] = _safe_int(cfg.get("update_ms"), 1000, 250, 5000)
+    col = str(cfg.get("text_color", "#eef2f7")).strip()
+    if not (len(col) == 7 and col.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in col[1:])):
+        col = "#eef2f7"
+    cfg["text_color"] = col
+    for k, dv in DEFAULT_HUD_CONFIG.items():
+        if k.startswith("show_"):
+            cfg[k] = bool(cfg.get(k, dv))
+    return cfg
+
+
 def read_text(path):
     try:
         with open(path, "r") as f:
@@ -75,12 +158,24 @@ def read_text(path):
         return None
 
 
+def read_int(path):
+    txt = read_text(path)
+    if txt is None:
+        return None
+    try:
+        return int(txt)
+    except ValueError:
+        return None
+
+
 def find_hwmon():
-    paths = {"k10temp": None, "amdgpu": None}
+    paths = {"k10temp": None, "amdgpu": None, "nct": None}
     for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         name = read_text(os.path.join(d, "name"))
-        if name in paths and paths[name] is None:
+        if name in ("k10temp", "amdgpu") and paths[name] is None:
             paths[name] = d
+        elif name in ("nct6686", "nct6687", "nct6683") and paths["nct"] is None:
+            paths["nct"] = d
     return paths
 
 
@@ -300,12 +395,15 @@ class DrmFpsMonitor:
 
 class Bc250Hud:
     def __init__(self):
+        self.cfg = load_hud_config()
+        self._cfg_mtime = self._get_cfg_mtime()
         self.hwmon = find_hwmon()
         self.drm, self.drm_card = find_drm_device()
         self.prev_cpu = None
         self._gpu_samples = []
         self._gpu_clk_samples = []
         self._render_fd = self._open_render_node()
+        self._update_timer_id = 0
 
         self.fps_monitor = DrmFpsMonitor(self.drm_card)
         self.fps_monitor.start()
@@ -313,8 +411,8 @@ class Bc250Hud:
         self.win = Gtk.Window()
         self.win.set_decorated(False)
         self.win.set_app_paintable(True)
-        screen = self.win.get_screen()
-        visual = screen.get_rgba_visual()
+        self._screen = self.win.get_screen()
+        visual = self._screen.get_rgba_visual()
         if visual is not None:
             self.win.set_visual(visual)
 
@@ -325,33 +423,13 @@ class Bc250Hud:
         GtkLayerShell.set_layer(self.win, GtkLayerShell.Layer.OVERLAY)
         GtkLayerShell.set_namespace(self.win, "bc250-hud")
         GtkLayerShell.set_keyboard_mode(self.win, GtkLayerShell.KeyboardMode.NONE)
-        GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.TOP, True)
-        GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.RIGHT, True)
-        GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, 6)
-        GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.RIGHT, 6)
         GtkLayerShell.set_exclusive_zone(self.win, -1)
 
-        css = Gtk.CssProvider()
-        css.load_from_data(b"""
-        window {
-            background-color: transparent;
-        }
-        #hud-box {
-            background-color: rgba(18, 20, 26, 0.72);
-            border-radius: 5px;
-            padding: 3px 7px;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-        }
-        #hud-label {
-            color: #eef2f7;
-            font-family: monospace;
-            font-size: 9px;
-            font-weight: 600;
-        }
-        """)
+        self._css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(
-            screen, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            self._screen, self._css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
+        self._apply_layout_and_style()
 
         box = Gtk.Box()
         box.set_name("hud-box")
@@ -370,7 +448,98 @@ class Bc250Hud:
         self.win.show_all()
         self._make_click_through(self.win)
         GLib.timeout_add(250, self._sample_gpu_metrics)
-        GLib.timeout_add(1000, self.update_stats)
+        self._schedule_update_timer()
+
+    def _get_cfg_mtime(self):
+        try:
+            return os.path.getmtime(HUD_CONFIG_PATH) if os.path.exists(HUD_CONFIG_PATH) else None
+        except OSError:
+            return None
+
+    def _apply_layout_and_style(self):
+        pos = self.cfg["position"]
+        mx = self.cfg["margin_x"]
+        my = self.cfg["margin_y"]
+
+        GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.TOP, pos.startswith("top"))
+        GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.BOTTOM, pos.startswith("bottom"))
+        GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.LEFT, pos.endswith("left"))
+        GtkLayerShell.set_anchor(self.win, GtkLayerShell.Edge.RIGHT, pos.endswith("right"))
+        GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.TOP, my if pos.startswith("top") else 0)
+        GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.BOTTOM, my if pos.startswith("bottom") else 0)
+        GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.LEFT, mx if pos.endswith("left") else 0)
+        GtkLayerShell.set_margin(self.win, GtkLayerShell.Edge.RIGHT, mx if pos.endswith("right") else 0)
+
+        css_data = f"""
+        window {{
+            background-color: transparent;
+        }}
+        #hud-box {{
+            background-color: rgba(18, 20, 26, {self.cfg["opacity"]:.2f});
+            border-radius: {self.cfg["border_radius"]}px;
+            padding: 3px 7px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }}
+        #hud-label {{
+            color: {self.cfg["text_color"]};
+            font-family: monospace;
+            font-size: {self.cfg["font_size"]}px;
+            font-weight: 600;
+        }}
+        """.encode("utf-8")
+        self._css.load_from_data(css_data)
+        if self.win.get_realized():
+            self.win.queue_resize()
+
+    def _schedule_update_timer(self):
+        if self._update_timer_id:
+            GLib.source_remove(self._update_timer_id)
+            self._update_timer_id = 0
+        self._update_timer_id = GLib.timeout_add(self.cfg["update_ms"], self.update_stats)
+
+    def _maybe_reload_config(self):
+        mt = self._get_cfg_mtime()
+        if mt != self._cfg_mtime:
+            old_ms = self.cfg["update_ms"]
+            self.cfg = load_hud_config()
+            self._cfg_mtime = mt
+            self._apply_layout_and_style()
+            if self.cfg["update_ms"] != old_ms:
+                self._schedule_update_timer()
+
+    def _read_fan_pwm_and_rpm(self):
+        if self.hwmon.get("nct") is None:
+            # Re-check once in case nct6687 loaded after HUD started
+            refreshed = find_hwmon()
+            if refreshed.get("nct"):
+                self.hwmon["nct"] = refreshed["nct"]
+        nct = self.hwmon.get("nct")
+        if not nct:
+            return None, None
+
+        rpm = None
+        active_ch = None
+        if os.path.exists(os.path.join(nct, "fan2_input")):
+            r2 = read_int(os.path.join(nct, "fan2_input"))
+            if r2 is not None and r2 > 0:
+                rpm = r2
+                active_ch = "2"
+        if active_ch is None:
+            for p in sorted(glob.glob(os.path.join(nct, "fan*_input"))):
+                r = read_int(p)
+                if r is not None and r > 0:
+                    rpm = r
+                    active_ch = os.path.basename(p).replace("fan", "").replace("_input", "")
+                    break
+
+        pwm_pct = None
+        for ch in ([active_ch] if active_ch else []) + ["2", "1"]:
+            p_path = os.path.join(nct, f"pwm{ch}")
+            val = read_int(p_path)
+            if val is not None:
+                pwm_pct = max(0.0, min(100.0, 100.0 * val / 255.0))
+                break
+        return pwm_pct, rpm
 
     def _open_render_node(self):
         for path in sorted(glob.glob("/dev/dri/renderD*")):
@@ -576,15 +745,34 @@ class Bc250Hud:
         return None, linux_used / gib, linux_used / gib, total_pct
 
     def update_stats(self):
-        cpu_pct = self._cpu_usage_pct()
-        cpu_max_mhz, _ = self._cpu_mhz()
-        cpu_ghz_str = f"{cpu_max_mhz / 1000.0:.2f}GHz" if cpu_max_mhz > 0 else "--GHz"
-        cpu_t = (
-            read_text(os.path.join(self.hwmon["k10temp"], "temp1_input"))
-            if self.hwmon["k10temp"]
-            else None
-        )
-        cpu_temp = f"{int(cpu_t)/1000:.0f}°C" if cpu_t else "--"
+        self._maybe_reload_config()
+        c = self.cfg
+        sections = []
+
+        if c.get("show_fps", True):
+            fps = self.fps_monitor.pop_fps()
+            fps_str = f"{fps:.0f}" if fps is not None else "--"
+            sections.append(f"FPS {fps_str}")
+        else:
+            self.fps_monitor.pop_fps()
+
+        cpu_parts = []
+        if c.get("show_cpu_pct", True):
+            cpu_parts.append(f"{self._cpu_usage_pct():.0f}%")
+        else:
+            self._cpu_usage_pct()
+        if c.get("show_cpu_ghz", True):
+            cpu_max_mhz, _ = self._cpu_mhz()
+            cpu_parts.append(f"{cpu_max_mhz / 1000.0:.2f}GHz" if cpu_max_mhz > 0 else "--GHz")
+        if c.get("show_cpu_temp", True):
+            cpu_t = (
+                read_text(os.path.join(self.hwmon["k10temp"], "temp1_input"))
+                if self.hwmon["k10temp"]
+                else None
+            )
+            cpu_parts.append(f"{int(cpu_t)/1000:.0f}°C" if cpu_t else "--")
+        if cpu_parts:
+            sections.append("CPU " + " ".join(cpu_parts))
 
         gpu_temp = "--"
         gpu_w = "--"
@@ -613,22 +801,44 @@ class Bc250Hud:
             _, gpu_mhz = self._read_gpu_metrics_once()
         gpu_ghz_str = f"{gpu_mhz / 1000.0:.2f}GHz" if gpu_mhz is not None else "--GHz"
 
-        fps = self.fps_monitor.pop_fps()
-        fps_str = f"{fps:.0f}" if fps is not None else "--"
+        gpu_parts = []
+        if c.get("show_gpu_pct", True):
+            gpu_parts.append(gpu_pct_str)
+        if c.get("show_gpu_ghz", True):
+            gpu_parts.append(gpu_ghz_str)
+        if c.get("show_gpu_temp", True):
+            gpu_parts.append(gpu_temp)
+        if gpu_parts:
+            sections.append("GPU " + " ".join(gpu_parts))
 
-        gpu_vram, sys_ram, total_mem, mem_pct = self._unified_mem_gib()
-        vram_str = f"{gpu_vram:.1f}G" if gpu_vram is not None else "--"
+        if any(c.get(k, True) for k in ("show_vram", "show_ram", "show_mem", "show_mem_pct")):
+            gpu_vram, sys_ram, total_mem, mem_pct = self._unified_mem_gib()
+            if c.get("show_vram", True):
+                vram_str = f"{gpu_vram:.1f}G" if gpu_vram is not None else "--"
+                sections.append(f"VRAM {vram_str}")
+            if c.get("show_ram", True):
+                sections.append(f"RAM {sys_ram:.1f}G")
+            if c.get("show_mem", True) or c.get("show_mem_pct", True):
+                mparts = []
+                if c.get("show_mem", True):
+                    mparts.append(f"{total_mem:.1f}G")
+                if c.get("show_mem_pct", True):
+                    mparts.append(f"{mem_pct:.0f}%")
+                sections.append("MEM " + " ".join(mparts))
 
-        text = (
-            f"FPS {fps_str} | "
-            f"CPU {cpu_pct:.0f}% {cpu_ghz_str} {cpu_temp} | "
-            f"GPU {gpu_pct_str} {gpu_ghz_str} {gpu_temp} | "
-            f"VRAM {vram_str} | "
-            f"RAM {sys_ram:.1f}G | "
-            f"MEM {total_mem:.1f}G {mem_pct:.0f}% | "
-            f"PWR {gpu_w}"
-        )
-        self.label.set_text(text)
+        if c.get("show_fan_pct", True) or c.get("show_fan_rpm", False):
+            fan_pct, fan_rpm = self._read_fan_pwm_and_rpm()
+            fparts = []
+            if c.get("show_fan_pct", True):
+                fparts.append(f"{fan_pct:.0f}%" if fan_pct is not None else "--%")
+            if c.get("show_fan_rpm", False):
+                fparts.append(f"{fan_rpm}R" if fan_rpm is not None else "--R")
+            sections.append("FAN " + " ".join(fparts))
+
+        if c.get("show_power", True):
+            sections.append(f"PWR {gpu_w}")
+
+        self.label.set_text(" | ".join(sections) if sections else "BC-250 HUD")
         return True
 
 

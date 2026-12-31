@@ -37,7 +37,8 @@ USER_LOGS_DIR = USER_DATA_DIR / "logs"
 USER_PROFILES_FILE = USER_DATA_DIR / "profiles.json"
 USER_DB_PATH = USER_DATA_DIR / "tuning_history.db"
 USER_HUD_SCRIPT = Path.home() / ".local" / "bin" / "bc250-hud.py"
-USER_HUD_SERVICE = Path.home() / ".config" / "systemd" / "user" / "bc250-hud.service"
+USER_HUD_CONF = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "bc250-hud.json"
+USER_HUD_SERVICE = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "systemd" / "user" / "bc250-hud.service"
 
 # Hardware safety limits (BC-250 / Cyan Skillfish)
 CPU_FREQ_MIN = 3500
@@ -115,6 +116,31 @@ DEFAULT_FAN_CURVE = {
 
 DEFAULT_CU_MASKS = [0x1F, 0x1F, 0x1F, 0x1F]  # 40 CUs (20 WGPs)
 STOCK_CU_MASKS = [0x07, 0x07, 0x07, 0x07]    # 24 CUs (12 WGPs)
+
+DEFAULT_HUD_CONFIG = {
+    "position": "top-right",
+    "margin_x": 6,
+    "margin_y": 6,
+    "font_size": 9,
+    "opacity": 0.72,
+    "border_radius": 5,
+    "text_color": "#eef2f7",
+    "update_ms": 1000,
+    "show_fps": True,
+    "show_cpu_pct": True,
+    "show_cpu_ghz": True,
+    "show_cpu_temp": True,
+    "show_gpu_pct": True,
+    "show_gpu_ghz": True,
+    "show_gpu_temp": True,
+    "show_vram": True,
+    "show_ram": True,
+    "show_mem": True,
+    "show_mem_pct": True,
+    "show_fan_pct": True,
+    "show_fan_rpm": False,
+    "show_power": True,
+}
 
 # Built-in quick tuning presets
 BUILTIN_PROFILES = {

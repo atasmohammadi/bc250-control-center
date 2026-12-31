@@ -84,7 +84,7 @@ class ProvisionTab(Gtk.ScrolledWindow):
         self.sw_fan.set_active(True)
         self.sw_gov = make_switch_row(title="Enable GPU Governor (cyan-skillfish-governor-smu)", subtitle="/etc/cyan-skillfish-governor-smu/config.toml")
         self.sw_gov.set_active(True)
-        self.sw_hud = make_switch_row(title="Install &amp; Enable Always-On Wayland HUD (User Service)", subtitle="~/.local/bin/bc250-hud.py (FPS, CPU/GPU GHz &amp; %, unified VRAM/RAM/MEM %)")
+        self.sw_hud = make_switch_row(title="Install &amp; Enable Always-On Wayland HUD (User Service)", subtitle="~/.local/bin/bc250-hud.py + ~/.config/bc250-hud.json (FPS, CPU/GPU GHz &amp; %, unified MEM, Fan PWM %)")
         self.sw_hud.set_active(True)
 
         for sw in (self.sw_8core, self.sw_smu, self.sw_cu, self.sw_fan, self.sw_gov, self.sw_hud):

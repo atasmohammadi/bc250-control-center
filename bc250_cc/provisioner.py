@@ -16,6 +16,7 @@ from .configs import (
     format_fan_curve_json,
     format_governor_toml,
     format_smu_oc_config,
+    save_hud_config,
 )
 from .constants import (
     COLDBOOT_8CORE_SCRIPT,
@@ -27,6 +28,7 @@ from .constants import (
     DEFAULT_CU_MASKS,
     DEFAULT_FAN_CURVE,
     DEFAULT_GOVERNOR,
+    DEFAULT_HUD_CONFIG,
     DEFAULT_SMU_OC,
     FAN_CURVE_CONF,
     FAN_CURVE_SCRIPT,
@@ -35,6 +37,7 @@ from .constants import (
     GOVERNOR_SERVICE_NAME,
     SMU_OC_CONF,
     SMU_OC_SERVICE,
+    USER_HUD_CONF,
     USER_HUD_SCRIPT,
     USER_HUD_SERVICE,
 )
@@ -232,7 +235,7 @@ def inspect_all_components() -> List[ComponentStatus]:
             installed=has_hud,
             active=st["active"],
             enabled=st["enabled"],
-            details=f"Script: {USER_HUD_SCRIPT}",
+            details=f"Script: {USER_HUD_SCRIPT} | Config: {USER_HUD_CONF}",
             service_name="bc250-hud.service",
             is_user_service=True,
         )
@@ -780,8 +783,8 @@ def provision_system_components(
     return log
 
 
-def provision_user_hud(enable: bool = True) -> List[str]:
-    """Install/update the user-level always-on Wayland HUD (no root needed)."""
+def provision_user_hud(enable: bool = True, hud_config: Optional[Dict[str, object]] = None) -> List[str]:
+    """Install/update the user-level always-on Wayland HUD and its default JSON config (no root needed)."""
     log: List[str] = []
     src = find_bundled_script("bc250-hud.py")
     if src:
@@ -790,6 +793,14 @@ def provision_user_hud(enable: bool = True) -> List[str]:
     else:
         log.append("WARN: bundled bc250-hud.py not found.")
         return log
+
+    if hud_config is not None:
+        save_hud_config(hud_config, USER_HUD_CONF)
+        log.append(f"Saved {USER_HUD_CONF}")
+    elif not USER_HUD_CONF.exists():
+        save_hud_config(DEFAULT_HUD_CONFIG, USER_HUD_CONF)
+        log.append(f"Created default {USER_HUD_CONF}")
+
     atomic_write_file(USER_HUD_SERVICE, HUD_USER_SERVICE_CONTENT, 0o644)
     log.append(f"Installed {USER_HUD_SERVICE}")
 
