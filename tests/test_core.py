@@ -49,7 +49,7 @@ class TestCoreModules(unittest.TestCase):
             parsed = tomllib.loads(toml_text)
             self.assertEqual(parsed, fallback_parsed)
         self.assertEqual(fallback_parsed["frequency-range"]["min"], 500)
-        self.assertEqual(fallback_parsed["frequency-range"]["max"], 2100)
+        self.assertEqual(fallback_parsed["frequency-range"]["max"], 2050)
         self.assertEqual(len(fallback_parsed["safe-points"]), 9)
 
         # Verify TOML injection & out-of-range temperature/voltage clamping
@@ -71,7 +71,7 @@ class TestCoreModules(unittest.TestCase):
             p = Path(td) / "config.toml"
             p.write_text(toml_text)
             loaded = load_governor_config(p)
-            self.assertEqual(loaded["safe-points"][-1], {"frequency": 2100, "voltage": 1005})
+            self.assertEqual(loaded["safe-points"][-1], {"frequency": 2050, "voltage": 975})
 
     def test_fan_curve_roundtrip(self):
         with tempfile.TemporaryDirectory() as td:

@@ -83,10 +83,10 @@ DEFAULT_GOVERNOR = {
     },
     "gpu": {"set-method": "smu"},
     "dbus": {"enabled": True},
-    "frequency-range": {"min": 500, "max": 2100},
+    "frequency-range": {"min": 500, "max": 2050},
     "frequency-thresholds": {"adjust": 10},
     "load-target": {"upper": 0.65, "lower": 0.50},
-    "temperature": {"throttling": 88, "throttling_recovery": 78},
+    "temperature": {"throttling": 88, "throttling_recovery": 84},
     "safe-points": [
         {"frequency": 500, "voltage": 700},
         {"frequency": 1000, "voltage": 790},
@@ -96,7 +96,7 @@ DEFAULT_GOVERNOR = {
         {"frequency": 1700, "voltage": 915},
         {"frequency": 1850, "voltage": 930},
         {"frequency": 2000, "voltage": 960},
-        {"frequency": 2100, "voltage": 1005},
+        {"frequency": 2050, "voltage": 975},
     ],
 }
 
@@ -119,9 +119,9 @@ STOCK_CU_MASKS = [0x07, 0x07, 0x07, 0x07]    # 24 CUs (12 WGPs)
 # Built-in quick tuning presets
 BUILTIN_PROFILES = {
     "Gaming (GPU OC + CPU UV) [Default]": {
-        "description": "Default gaming profile: 3.6 GHz undervolted CPU (-16), 500-2100 MHz overclocked GPU (1005 mV max, 88°C throttle), 40 CUs.",
+        "description": "Sustained gaming sweet spot: 3.6 GHz undervolted CPU (-16), 500-2050 MHz GPU (975 mV max, 88°C/84°C throttle), 40 CUs.",
         "cpu": {"frequency": 3600, "scale": -16, "max_temperature": 90},
-        "gpu_range": {"min": 500, "max": 2100, "throttling": 88, "throttling_recovery": 78},
+        "gpu_range": {"min": 500, "max": 2050, "throttling": 88, "throttling_recovery": 84},
         "gpu_safe_points": copy.deepcopy(DEFAULT_GOVERNOR["safe-points"]),
         "fan": {
             "poll_seconds": 1.5,

@@ -214,8 +214,8 @@ def format_governor_toml(cfg: Dict[str, Any]) -> str:
     f_min = _safe_int(c["frequency-range"].get("min"), 500, GPU_FREQ_MIN, GPU_FREQ_MAX - 100)
     f_max = _safe_int(c["frequency-range"].get("max"), 2000, f_min, GPU_FREQ_MAX)
 
-    throt = _safe_int(c["temperature"].get("throttling"), 85, 60, 95)
-    recov = _safe_int(c["temperature"].get("throttling_recovery"), 75, 50, throt - 5)
+    throt = _safe_int(c["temperature"].get("throttling"), 88, 60, 95)
+    recov = _safe_int(c["temperature"].get("throttling_recovery"), 84, 50, throt - 2)
 
     load_lo = _safe_float(c["load-target"].get("lower"), 0.50, 0.05, 0.90)
     load_hi = _safe_float(c["load-target"].get("upper"), 0.65, min(0.95, load_lo + 0.05), 0.98)

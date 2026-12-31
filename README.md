@@ -170,7 +170,7 @@ Because the BC-250's Zen 2 CPU and RDNA 2 GPU share **one silicon die and one co
 
 - **Default Recommended Profile (`Gaming (GPU OC + CPU UV)`):**
   - **CPU:** `3600 MHz`, F-VID `scale = -16`, TJmax `90°C` (~1.09–1.13 V under load, low shared-die CPU heat, safe across BC-250 silicon — note: pushing below `-18` can destabilize idle Vmin on some chips).
-  - **GPU:** `500–2100 MHz` overclocked via SMU, `fix-freq = true`, undervolted safe-points (`500@700mV` → `1500@885mV` → `1850@930mV` → `2000@960mV` → `2100@1005mV`), throttle `88°C` / recovery `78°C`.
+  - **GPU:** `500–2050 MHz` sustained sweet spot via SMU, `fix-freq = true`, undervolted safe-points (`500@700mV` → `1500@885mV` → `1850@930mV` → `2000@960mV` → `2050@975mV`), throttle `88°C` / recovery `84°C` (avoids thermal-latch clock drops during long gaming sessions).
   - **CUs:** All `40 CUs` (`0x1f,0x1f,0x1f,0x1f`).
   - **Fan Curve:** `45°C→35%`, `55°C→55%`, `62°C→75%`, `70°C→100%` (with `2°C` hysteresis and automatic `88°C` 100% emergency override).
 - **Pushing Higher:**
