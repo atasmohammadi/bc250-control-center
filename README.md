@@ -62,7 +62,7 @@ Works across **Python 3.9–3.14+**, **GTK 4**, and **Libadwaita 1.0–1.6+** (i
 ### 1. Standard Install (Recommended)
 
 ```bash
-git clone https://github.com/OWNER/bc250-control-center.git
+git clone https://github.com/atasmohammadi/bc250-control-center.git
 cd bc250-control-center
 ./install.sh
 ```
@@ -149,9 +149,9 @@ The BC-250's SMU core presence mask (`0x5A870`) is **volatile** — it survives 
 
 Because the BC-250's Zen 2 CPU and RDNA 2 GPU share **one silicon die and one cooler**, most modern games are **GPU-bound** and **thermally limited**:
 
-- **Default Recommended Profile (`Balanced`):**
-  - **CPU:** `3600 MHz`, F-VID `scale = -18`, TJmax `90°C` (~1.09–1.13 V under load, ~0.2% clock stretch, drastically lower CPU heat).
-  - **GPU:** `500–2000 MHz`, `fix-freq = true`, undervolted safe-points (`500@700mV` → `1500@885mV` → `1850@930mV` → `2000@960mV`), throttle `88°C` / recovery `78°C`.
+- **Default Recommended Profile (`Gaming (GPU OC + CPU UV)`):**
+  - **CPU:** `3600 MHz`, F-VID `scale = -16`, TJmax `90°C` (~1.09–1.13 V under load, low shared-die CPU heat, safe across BC-250 silicon — note: pushing below `-18` can destabilize idle Vmin on some chips).
+  - **GPU:** `500–2100 MHz` overclocked via SMU, `fix-freq = true`, undervolted safe-points (`500@700mV` → `1500@885mV` → `1850@930mV` → `2000@960mV` → `2100@1005mV`), throttle `88°C` / recovery `78°C`.
   - **CUs:** All `40 CUs` (`0x1f,0x1f,0x1f,0x1f`).
   - **Fan Curve:** `45°C→35%`, `55°C→55%`, `62°C→75%`, `70°C→100%` (with `2°C` hysteresis and automatic `88°C` 100% emergency override).
 - **Pushing Higher:**

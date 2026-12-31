@@ -60,10 +60,10 @@ FAN_TEMP_MAX = 95
 FAN_PWM_MIN_PCT = 20
 FAN_PWM_MAX_PCT = 100
 
-# Default configurations (proven GPU-focused gaming defaults for AMD BC-250)
+# Default configurations (safe GPU-focused gaming defaults for AMD BC-250)
 DEFAULT_SMU_OC = {
     "frequency": 3600,
-    "scale": -18,
+    "scale": -16,
     "max_temperature": 90,
 }
 
@@ -83,7 +83,7 @@ DEFAULT_GOVERNOR = {
     },
     "gpu": {"set-method": "smu"},
     "dbus": {"enabled": True},
-    "frequency-range": {"min": 500, "max": 2000},
+    "frequency-range": {"min": 500, "max": 2100},
     "frequency-thresholds": {"adjust": 10},
     "load-target": {"upper": 0.65, "lower": 0.50},
     "temperature": {"throttling": 88, "throttling_recovery": 78},
@@ -96,6 +96,7 @@ DEFAULT_GOVERNOR = {
         {"frequency": 1700, "voltage": 915},
         {"frequency": 1850, "voltage": 930},
         {"frequency": 2000, "voltage": 960},
+        {"frequency": 2100, "voltage": 1005},
     ],
 }
 
@@ -117,9 +118,21 @@ STOCK_CU_MASKS = [0x07, 0x07, 0x07, 0x07]    # 24 CUs (12 WGPs)
 
 # Built-in quick tuning presets
 BUILTIN_PROFILES = {
+    "Gaming (GPU OC + CPU UV) [Default]": {
+        "description": "Default gaming profile: 3.6 GHz undervolted CPU (-16), 500-2100 MHz overclocked GPU (1005 mV max, 88°C throttle), 40 CUs.",
+        "cpu": {"frequency": 3600, "scale": -16, "max_temperature": 90},
+        "gpu_range": {"min": 500, "max": 2100, "throttling": 88, "throttling_recovery": 78},
+        "gpu_safe_points": copy.deepcopy(DEFAULT_GOVERNOR["safe-points"]),
+        "fan": {
+            "poll_seconds": 1.5,
+            "hysteresis_c": 2.0,
+            "curve": copy.deepcopy(DEFAULT_FAN_CURVE["curve"]),
+        },
+        "cu_masks": [0x1F, 0x1F, 0x1F, 0x1F],
+    },
     "Silent & Cool": {
-        "description": "Low noise & cool temps: 3.5 GHz undervolted CPU, 1.6 GHz capped GPU, relaxed fan curve.",
-        "cpu": {"frequency": 3500, "scale": -20, "max_temperature": 80},
+        "description": "Low noise & cool temps: 3.5 GHz undervolted CPU (-16), 1.6 GHz capped GPU, relaxed fan curve.",
+        "cpu": {"frequency": 3500, "scale": -16, "max_temperature": 80},
         "gpu_range": {"min": 500, "max": 1600, "throttling": 78, "throttling_recovery": 68},
         "gpu_safe_points": [
             {"frequency": 500, "voltage": 700},
@@ -139,11 +152,20 @@ BUILTIN_PROFILES = {
         },
         "cu_masks": [0x1F, 0x1F, 0x1F, 0x1F],
     },
-    "Balanced (Recommended)": {
-        "description": "GPU-prioritized gaming sweet spot: 3.6 GHz undervolted CPU (-18), 500-2000 MHz GPU (960 mV max, 88°C throttle), 40 CUs.",
-        "cpu": {"frequency": 3600, "scale": -18, "max_temperature": 90},
+    "Balanced": {
+        "description": "Efficient daily driver: 3.6 GHz undervolted CPU (-16), 500-2000 MHz GPU (960 mV max, 88°C throttle), 40 CUs.",
+        "cpu": {"frequency": 3600, "scale": -16, "max_temperature": 90},
         "gpu_range": {"min": 500, "max": 2000, "throttling": 88, "throttling_recovery": 78},
-        "gpu_safe_points": copy.deepcopy(DEFAULT_GOVERNOR["safe-points"]),
+        "gpu_safe_points": [
+            {"frequency": 500, "voltage": 700},
+            {"frequency": 1000, "voltage": 790},
+            {"frequency": 1175, "voltage": 835},
+            {"frequency": 1500, "voltage": 885},
+            {"frequency": 1600, "voltage": 900},
+            {"frequency": 1700, "voltage": 915},
+            {"frequency": 1850, "voltage": 930},
+            {"frequency": 2000, "voltage": 960},
+        ],
         "fan": {
             "poll_seconds": 1.5,
             "hysteresis_c": 2.0,
@@ -151,19 +173,20 @@ BUILTIN_PROFILES = {
         },
         "cu_masks": [0x1F, 0x1F, 0x1F, 0x1F],
     },
-    "Performance": {
-        "description": "High performance: 3.9 GHz CPU (-12 scale), 500-2100 MHz GPU (1020 mV max), aggressive fan curve.",
-        "cpu": {"frequency": 3900, "scale": -12, "max_temperature": 90},
-        "gpu_range": {"min": 500, "max": 2100, "throttling": 88, "throttling_recovery": 78},
+    "Performance (High GPU OC)": {
+        "description": "Push clocks higher: 3.8 GHz CPU (-14), 500-2150 MHz GPU (1040 mV max), aggressive fan curve.",
+        "cpu": {"frequency": 3800, "scale": -14, "max_temperature": 90},
+        "gpu_range": {"min": 500, "max": 2150, "throttling": 88, "throttling_recovery": 78},
         "gpu_safe_points": [
             {"frequency": 500, "voltage": 700},
-            {"frequency": 1000, "voltage": 800},
-            {"frequency": 1200, "voltage": 850},
-            {"frequency": 1500, "voltage": 900},
-            {"frequency": 1700, "voltage": 935},
-            {"frequency": 1850, "voltage": 960},
-            {"frequency": 2000, "voltage": 990},
-            {"frequency": 2100, "voltage": 1020},
+            {"frequency": 1000, "voltage": 790},
+            {"frequency": 1175, "voltage": 835},
+            {"frequency": 1500, "voltage": 885},
+            {"frequency": 1700, "voltage": 915},
+            {"frequency": 1850, "voltage": 935},
+            {"frequency": 2000, "voltage": 965},
+            {"frequency": 2100, "voltage": 1005},
+            {"frequency": 2150, "voltage": 1040},
         ],
         "fan": {
             "poll_seconds": 1.0,

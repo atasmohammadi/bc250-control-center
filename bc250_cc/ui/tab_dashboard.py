@@ -191,8 +191,8 @@ class DashboardTab(Gtk.ScrolledWindow):
         self._profiles = load_all_profiles()
         self._profile_names = list(self._profiles.keys())
         self.profile_dropdown.set_model(Gtk.StringList.new(self._profile_names))
-        if "Balanced (Recommended)" in self._profile_names:
-            self.profile_dropdown.set_selected(self._profile_names.index("Balanced (Recommended)"))
+        if "Gaming (GPU OC + CPU UV) [Default]" in self._profile_names:
+            self.profile_dropdown.set_selected(self._profile_names.index("Gaming (GPU OC + CPU UV) [Default]"))
 
     def _on_profile_selected(self, *_args) -> None:
         idx = self.profile_dropdown.get_selected()

@@ -3,7 +3,7 @@ Version:        1.0.0
 Release:        1%{?dist}
 Summary:        All-in-one GTK4/Libadwaita tuner, provisioner, benchmark & telemetry suite for AMD BC-250
 License:        MIT
-URL:            https://github.com/OWNER/bc250-control-center
+URL:            https://github.com/atasmohammadi/bc250-control-center
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 

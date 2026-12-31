@@ -48,6 +48,7 @@ from .provisioner import (
     render_smu_oc_service,
     systemctl_bin,
     validate_root_executable,
+    which_extended,
 )
 from .smu import Bc250Smu
 
@@ -126,11 +127,44 @@ def _systemctl_run(*args: str) -> Optional[subprocess.CompletedProcess]:
 
 # ---------------- Privileged Action Handlers (run as root) ----------------
 
+def _cleanup_governor_bind_mounts() -> None:
+    """Unmount stale cyan-skillfish-governor-smu /dev/shm bind mounts before restart."""
+    umount = which_extended("umount")
+    if umount:
+        try:
+            mounts = Path("/proc/mounts").read_text().splitlines()
+        except OSError:
+            mounts = []
+        targets = [
+            parts[1]
+            for line in mounts
+            for parts in [line.split()]
+            if len(parts) >= 2 and (parts[1].endswith("/gpu_metrics") or parts[1].endswith("/freq1_input"))
+        ]
+        for t in targets:
+            subprocess.run([umount, "-l", t], capture_output=True, check=False)
+    for shm in ("/dev/shm/patched_gpu_metrics", "/dev/shm/patched_freq_metrics"):
+        try:
+            os.unlink(shm)
+        except OSError:
+            pass
+
+
+def _restart_governor_cleanly() -> Optional[subprocess.CompletedProcess]:
+    sc = systemctl_bin()
+    if not sc:
+        return None
+    subprocess.run([sc, "stop", GOVERNOR_SERVICE_NAME], capture_output=True, text=True, check=False)
+    _cleanup_governor_bind_mounts()
+    return subprocess.run([sc, "start", GOVERNOR_SERVICE_NAME], capture_output=True, text=True, check=False)
+
+
 def _apply_cpu_oc_safely(freq: int, scale: int, max_temp: int) -> Optional[int]:
     """Pause GPU governor if running so SMU Q3/SMN access cannot race, then always restore it."""
     gov_was_active = _is_service_active(GOVERNOR_SERVICE_NAME)
     if gov_was_active:
         _systemctl_run("stop", GOVERNOR_SERVICE_NAME)
+        _cleanup_governor_bind_mounts()
     try:
         with Bc250Smu(use_flock=True) as smu:
             return smu.apply_cpu_oc(freq, scale, max_temp)
@@ -210,7 +244,7 @@ def _handle_configure_8core_service(data: Dict[str, Any]) -> str:
 def _handle_apply_governor(data: Dict[str, Any]) -> str:
     toml_str = format_governor_toml(data)
     atomic_write_file(GOVERNOR_CONF, toml_str, 0o644, backup=True)
-    res = _systemctl_run("restart", GOVERNOR_SERVICE_NAME)
+    res = _restart_governor_cleanly()
     if res is None:
         return f"Saved {GOVERNOR_CONF} (systemd not present; restart governor manually)."
     if res.returncode != 0:
@@ -363,7 +397,10 @@ def _handle_service_ctl(data: Dict[str, Any]) -> str:
         raise ValueError(f"Service not allowed: {svc}")
     if op not in ("start", "stop", "restart", "enable", "disable"):
         raise ValueError(f"Operation not allowed: {op}")
-    proc = _systemctl_run(op, svc)
+    if svc == GOVERNOR_SERVICE_NAME and op in ("restart", "start"):
+        proc = _restart_governor_cleanly() if op == "restart" else (_cleanup_governor_bind_mounts() or _systemctl_run("start", svc))
+    else:
+        proc = _systemctl_run(op, svc)
     if proc is None:
         raise RuntimeError("systemctl not found on this system")
     if proc.returncode != 0:
