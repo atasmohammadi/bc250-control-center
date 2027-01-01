@@ -134,6 +134,8 @@ class DashboardTab(Gtk.ScrolledWindow):
                 ("cpu_t", "CPU °C", "#f97316"),
                 ("gpu_t", "GPU °C", "#ef4444"),
                 ("soc_t", "SoC °C", "#eab308"),
+                ("vrm_t", "VRM °C", "#22d3ee"),
+                ("vram_t", "VRAM °C", "#ec4899"),
                 ("pwr", "Pwr W", "#a855f7"),
             ],
             y_min=0.0,
@@ -142,6 +144,7 @@ class DashboardTab(Gtk.ScrolledWindow):
             auto_scale=True,
             max_points=300,
             height=195,
+            hide_if_empty=("vram_t",),
         )
         c1 = Gtk.Box()
         c1.add_css_class("chart-card")
@@ -265,15 +268,20 @@ class DashboardTab(Gtk.ScrolledWindow):
         gpu_g = f"{snap.gpu_ghz:.2f} GHz" if snap.gpu_ghz is not None else "--"
         gpu_t = f"{snap.gpu_temp_c:.0f}°C" if snap.gpu_temp_c is not None else "--"
         gpu_mv = f"{snap.gpu_mv}mV" if snap.gpu_mv is not None else "--"
+        vram_t = f" · VRAM {snap.vram_temp_c:.0f}°C" if snap.vram_temp_c is not None else ""
         self.v_gpu.set_text(f"{gpu_p} · {gpu_g}")
-        self.s_gpu.set_text(f"{gpu_t} · {gpu_mv} · {self.app_win.current_active_cus()} CU")
+        self.s_gpu.set_text(f"{gpu_t} · {gpu_mv} · {self.app_win.current_active_cus()} CU{vram_t}")
 
         pwr = f"{snap.socket_power_w:.0f} W" if snap.socket_power_w is not None else "-- W"
         fan_rpm = f"{snap.fan_rpm} RPM" if snap.fan_rpm is not None else "-- RPM"
         fan_pct = f"{snap.fan_pwm_pct:.0f}%" if snap.fan_pwm_pct is not None else "--%"
-        soc_t = f"SoC {snap.soc_temp_c:.0f}°C" if snap.soc_temp_c is not None else ""
+        sub_temps = []
+        if snap.vrm_temp_c is not None:
+            sub_temps.append(f"VRM {snap.vrm_temp_c:.0f}°C")
+        if snap.soc_temp_c is not None:
+            sub_temps.append(f"SoC {snap.soc_temp_c:.0f}°C")
         self.v_pwr.set_text(f"{pwr} · {fan_pct}")
-        self.s_pwr.set_text(f"Fan {fan_rpm}  {soc_t}".strip())
+        self.s_pwr.set_text(" · ".join([f"Fan {fan_rpm}"] + sub_temps))
 
         fps_s = f"{snap.fps:.0f} FPS" if snap.fps is not None else "-- FPS"
         hz_s = f"/{snap.display_refresh_hz}Hz" if snap.display_refresh_hz else ""
@@ -287,6 +295,8 @@ class DashboardTab(Gtk.ScrolledWindow):
                 "cpu_t": snap.cpu_temp_c,
                 "gpu_t": snap.gpu_temp_c,
                 "soc_t": snap.soc_temp_c,
+                "vrm_t": snap.vrm_temp_c,
+                "vram_t": snap.vram_temp_c,
                 "pwr": snap.socket_power_w,
             }
         )

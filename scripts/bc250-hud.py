@@ -90,9 +90,12 @@ DEFAULT_HUD_CONFIG = {
     "show_gpu_ghz": True,
     "show_gpu_temp": True,
     "show_vram": True,
+    "show_vram_temp": True,
     "show_ram": True,
     "show_mem": True,
     "show_mem_pct": True,
+    "show_vrm_temp": True,
+    "show_soc_temp": False,
     "show_fan_pct": True,
     "show_fan_rpm": False,
     "show_power": True,
@@ -169,13 +172,15 @@ def read_int(path):
 
 
 def find_hwmon():
-    paths = {"k10temp": None, "amdgpu": None, "nct": None}
+    paths = {"k10temp": None, "amdgpu": None, "nct": None, "vram": None}
     for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         name = read_text(os.path.join(d, "name"))
         if name in ("k10temp", "amdgpu") and paths[name] is None:
             paths[name] = d
         elif name in ("nct6686", "nct6687", "nct6683") and paths["nct"] is None:
             paths["nct"] = d
+        elif name in ("bc250_memory", "bc250-memory") and paths["vram"] is None:
+            paths["vram"] = d
     return paths
 
 
@@ -398,6 +403,9 @@ class Bc250Hud:
         self.cfg = load_hud_config()
         self._cfg_mtime = self._get_cfg_mtime()
         self.hwmon = find_hwmon()
+        self._vrm_temp_path = self._find_vrm_temp_path()
+        self._vram_temp_path = self._find_vram_temp_path()
+        self._tick_count = 0
         self.drm, self.drm_card = find_drm_device()
         self.prev_cpu = None
         self._gpu_samples = []
@@ -540,6 +548,79 @@ class Bc250Hud:
                 pwm_pct = max(0.0, min(100.0, 100.0 * val / 255.0))
                 break
         return pwm_pct, rpm
+
+    def _find_vrm_temp_path(self):
+        nct = self.hwmon.get("nct")
+        if not nct:
+            return None
+        for lp in sorted(glob.glob(os.path.join(nct, "temp*_label"))):
+            lbl = (read_text(lp) or "").lower()
+            if "vrm" in lbl:
+                ip = lp.replace("_label", "_input")
+                if os.path.exists(ip):
+                    return ip
+        return None
+
+    def _find_vram_temp_path(self):
+        vdir = self.hwmon.get("vram")
+        if vdir:
+            for lp in sorted(glob.glob(os.path.join(vdir, "temp*_label"))):
+                lbl = (read_text(lp) or "").lower()
+                if "hotspot" in lbl:
+                    ip = lp.replace("_label", "_input")
+                    if os.path.exists(ip):
+                        return ip
+            p1 = os.path.join(vdir, "temp1_input")
+            if os.path.exists(p1):
+                return p1
+        adir = self.hwmon.get("amdgpu")
+        if adir:
+            for lp in sorted(glob.glob(os.path.join(adir, "temp*_label"))):
+                lbl = (read_text(lp) or "").lower()
+                if lbl == "mem":
+                    ip = lp.replace("_label", "_input")
+                    if os.path.exists(ip):
+                        return ip
+        return None
+
+    def _read_vrm_temp(self):
+        if self._vrm_temp_path is None and self.hwmon.get("nct"):
+            self._vrm_temp_path = self._find_vrm_temp_path()
+        if not self._vrm_temp_path:
+            return None
+        val = read_int(self._vrm_temp_path)
+        if val is not None and 0 < val < 150000:
+            return val / 1000.0
+        return None
+
+    def _read_vram_temp(self):
+        if self._vram_temp_path is None and self._tick_count % 30 == 0:
+            refreshed = find_hwmon()
+            if refreshed.get("vram"):
+                self.hwmon["vram"] = refreshed["vram"]
+                self._vram_temp_path = self._find_vram_temp_path()
+        if not self._vram_temp_path:
+            return None
+        val = read_int(self._vram_temp_path)
+        if val is not None and 0 < val < 150000:
+            return val / 1000.0
+        return None
+
+    def _read_soc_temp(self):
+        if not self.drm:
+            return None
+        try:
+            with open(os.path.join(self.drm, "gpu_metrics"), "rb") as f:
+                data = f.read(16)
+            if len(data) >= 8:
+                _, fmt_rev, _ = struct.unpack_from("<HBB", data, 0)
+                if fmt_rev == 2:
+                    t_soc = struct.unpack_from("<H", data, 6)[0]
+                    if t_soc != 0xFFFF and 0 < t_soc < 15000:
+                        return t_soc / 100.0
+        except OSError:
+            pass
+        return None
 
     def _open_render_node(self):
         for path in sorted(glob.glob("/dev/dri/renderD*")):
@@ -746,6 +827,7 @@ class Bc250Hud:
 
     def update_stats(self):
         self._maybe_reload_config()
+        self._tick_count += 1
         c = self.cfg
         sections = []
 
@@ -811,11 +893,16 @@ class Bc250Hud:
         if gpu_parts:
             sections.append("GPU " + " ".join(gpu_parts))
 
-        if any(c.get(k, True) for k in ("show_vram", "show_ram", "show_mem", "show_mem_pct")):
+        if any(c.get(k, True) for k in ("show_vram", "show_vram_temp", "show_ram", "show_mem", "show_mem_pct")):
             gpu_vram, sys_ram, total_mem, mem_pct = self._unified_mem_gib()
+            vram_temp = self._read_vram_temp() if c.get("show_vram_temp", True) else None
+            vram_parts = []
             if c.get("show_vram", True):
-                vram_str = f"{gpu_vram:.1f}G" if gpu_vram is not None else "--"
-                sections.append(f"VRAM {vram_str}")
+                vram_parts.append(f"{gpu_vram:.1f}G" if gpu_vram is not None else "--")
+            if c.get("show_vram_temp", True) and vram_temp is not None:
+                vram_parts.append(f"{vram_temp:.0f}°C")
+            if vram_parts:
+                sections.append("VRAM " + " ".join(vram_parts))
             if c.get("show_ram", True):
                 sections.append(f"RAM {sys_ram:.1f}G")
             if c.get("show_mem", True) or c.get("show_mem_pct", True):
@@ -825,6 +912,15 @@ class Bc250Hud:
                 if c.get("show_mem_pct", True):
                     mparts.append(f"{mem_pct:.0f}%")
                 sections.append("MEM " + " ".join(mparts))
+
+        if c.get("show_vrm_temp", True):
+            vrm_t = self._read_vrm_temp()
+            if vrm_t is not None:
+                sections.append(f"VRM {vrm_t:.0f}°C")
+
+        if c.get("show_soc_temp", False):
+            soc_t = self._read_soc_temp()
+            sections.append(f"SOC {soc_t:.0f}°C" if soc_t is not None else "SOC --°C")
 
         if c.get("show_fan_pct", True) or c.get("show_fan_rpm", False):
             fan_pct, fan_rpm = self._read_fan_pwm_and_rpm()

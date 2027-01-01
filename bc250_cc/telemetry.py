@@ -87,6 +87,9 @@ class TelemetrySnapshot:
     gpu_ghz: Optional[float] = None
     gpu_temp_c: Optional[float] = None
     soc_temp_c: Optional[float] = None
+    vrm_temp_c: Optional[float] = None
+    vram_temp_c: Optional[float] = None
+    vram_avg_temp_c: Optional[float] = None
     gpu_mv: Optional[int] = None
     socket_power_w: Optional[float] = None
     gfx_power_w: Optional[float] = None
@@ -126,6 +129,9 @@ class HardwareInfo:
     mem_total_gib: float = 0.0
     has_nct_fan: bool = False
     nct_name: str = ""
+    has_vrm_temp: bool = False
+    has_vram_temp: bool = False
+    vram_temp_source: str = ""
     kernel_release: str = ""
     cmdline: str = ""
 
@@ -178,10 +184,24 @@ def detect_bc250_hardware() -> HardwareInfo:
 
     for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         name = read_text(os.path.join(d, "name")) or ""
-        if name in ("nct6686", "nct6687"):
+        if name in ("nct6686", "nct6687", "nct6683") and not info.has_nct_fan:
             info.has_nct_fan = True
             info.nct_name = name
-            break
+            for lp in sorted(glob.glob(os.path.join(d, "temp*_label"))):
+                lbl = (read_text(lp) or "").lower()
+                if "vrm" in lbl:
+                    info.has_vrm_temp = True
+                    break
+        elif name in ("bc250_memory", "bc250-memory") and not info.has_vram_temp:
+            info.has_vram_temp = True
+            info.vram_temp_source = name
+        elif name == "amdgpu" and not info.has_vram_temp:
+            for lp in sorted(glob.glob(os.path.join(d, "temp*_label"))):
+                lbl = (read_text(lp) or "").lower()
+                if lbl == "mem":
+                    info.has_vram_temp = True
+                    info.vram_temp_source = "amdgpu:mem"
+                    break
 
     return info
 
@@ -378,6 +398,9 @@ class TelemetryCollector:
         self._lock = threading.RLock()
         self.hw_info = detect_bc250_hardware()
         self.hwmon = self._find_hwmons()
+        self._vrm_temp_path = self._find_vrm_temp_path()
+        self._vram_hotspot_path, self._vram_avg_path = self._find_vram_temp_paths()
+        self._snap_counter = 0
         self.drm = self.hw_info.drm_dev
         self._render_fd = self._open_render_node()
         self._prev_cpu: Optional[Tuple[int, int]] = None
@@ -399,14 +422,58 @@ class TelemetryCollector:
                 self._render_fd = None
 
     def _find_hwmons(self) -> Dict[str, Optional[str]]:
-        paths: Dict[str, Optional[str]] = {"k10temp": None, "amdgpu": None, "nct": None}
+        paths: Dict[str, Optional[str]] = {"k10temp": None, "amdgpu": None, "nct": None, "vram": None}
         for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
             name = read_text(os.path.join(d, "name"))
             if name in ("k10temp", "amdgpu") and paths[name] is None:
                 paths[name] = d
-            elif name in ("nct6686", "nct6687") and paths["nct"] is None:
+            elif name in ("nct6686", "nct6687", "nct6683") and paths["nct"] is None:
                 paths["nct"] = d
+            elif name in ("bc250_memory", "bc250-memory") and paths["vram"] is None:
+                paths["vram"] = d
         return paths
+
+    def _find_vrm_temp_path(self) -> Optional[str]:
+        nct = self.hwmon.get("nct")
+        if not nct:
+            return None
+        for lp in sorted(glob.glob(os.path.join(nct, "temp*_label"))):
+            lbl = (read_text(lp) or "").lower()
+            if "vrm" in lbl:
+                ip = lp.replace("_label", "_input")
+                if os.path.exists(ip):
+                    return ip
+        return None
+
+    def _find_vram_temp_paths(self) -> Tuple[Optional[str], Optional[str]]:
+        vdir = self.hwmon.get("vram")
+        if vdir:
+            hotspot = None
+            avg = None
+            for lp in sorted(glob.glob(os.path.join(vdir, "temp*_label"))):
+                lbl = (read_text(lp) or "").lower()
+                ip = lp.replace("_label", "_input")
+                if not os.path.exists(ip):
+                    continue
+                if "hotspot" in lbl and hotspot is None:
+                    hotspot = ip
+                elif ("avg" in lbl or "average" in lbl) and avg is None:
+                    avg = ip
+            if hotspot is None:
+                p1 = os.path.join(vdir, "temp1_input")
+                if os.path.exists(p1):
+                    hotspot = p1
+            return hotspot, avg
+
+        adir = self.hwmon.get("amdgpu")
+        if adir:
+            for lp in sorted(glob.glob(os.path.join(adir, "temp*_label"))):
+                lbl = (read_text(lp) or "").lower()
+                if lbl == "mem":
+                    ip = lp.replace("_label", "_input")
+                    if os.path.exists(ip):
+                        return ip, None
+        return None, None
 
     def _open_render_node(self) -> Optional[int]:
         target_dev = os.path.realpath(self.drm) if self.drm else None
@@ -701,9 +768,13 @@ class TelemetryCollector:
             snap.mem_usable_gib = linux_tot / gib if linux_tot > 0 else 15.34
             snap.mem_pct = 100.0 * linux_used / linux_tot if linux_tot > 0 else 0.0
 
-        # Fan sensors (nct6686 / nct6687)
+        # Fan & VRM MOS sensors (nct6686 / nct6687 / nct6683)
         if self.hwmon["nct"]:
             nct = self.hwmon["nct"]
+            if self._vrm_temp_path:
+                vt = read_int(self._vrm_temp_path)
+                if vt is not None and 0 < vt < 150000:
+                    snap.vrm_temp_c = vt / 1000.0
             for p in sorted(glob.glob(os.path.join(nct, "fan*_input"))):
                 rpm = read_int(p)
                 if rpm is not None and rpm > 0:
@@ -722,5 +793,21 @@ class TelemetryCollector:
                 first_ch = next(iter(snap.fan_channels))
                 if first_ch in snap.pwm_channels:
                     snap.fan_pwm_pct = 100.0 * snap.pwm_channels[first_ch] / 255.0
+
+        # Auto-detected VRAM temperature (bc250_memory hwmon or amdgpu mem)
+        self._snap_counter += 1
+        if self._vram_hotspot_path is None and self._snap_counter % 30 == 0:
+            refreshed = self._find_hwmons()
+            if refreshed.get("vram"):
+                self.hwmon["vram"] = refreshed["vram"]
+                self._vram_hotspot_path, self._vram_avg_path = self._find_vram_temp_paths()
+        if self._vram_hotspot_path:
+            vt = read_int(self._vram_hotspot_path)
+            if vt is not None and 0 < vt < 150000:
+                snap.vram_temp_c = vt / 1000.0
+        if self._vram_avg_path:
+            va = read_int(self._vram_avg_path)
+            if va is not None and 0 < va < 150000:
+                snap.vram_avg_temp_c = va / 1000.0
 
         return snap

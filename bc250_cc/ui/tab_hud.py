@@ -43,9 +43,12 @@ _METRIC_ROWS = [
     ("show_gpu_ghz", "GPU Clock (GHz)", "True un-halved GFXCLK frequency in GHz"),
     ("show_gpu_temp", "GPU Temperature (°C)", "amdgpu die temperature"),
     ("show_vram", "GPU VRAM Usage (GiB)", "Dedicated UMA carveout + dynamic GTT GPU memory"),
+    ("show_vram_temp", "VRAM Temperature (°C, Auto-Detect)", "Displays GDDR6 temp automatically when bc250-memory-dkms or amdgpu mem sensor is present"),
     ("show_ram", "System RAM Usage (GiB)", "OS &amp; CPU memory excluding GPU GTT"),
     ("show_mem", "Total Unified Memory (GiB)", "Combined VRAM + System RAM used"),
     ("show_mem_pct", "Total Memory Percentage (%)", "Percentage of usable 16 GB unified GDDR6 pool"),
+    ("show_vrm_temp", "VRM MOS Temperature (°C)", "Onboard nct6686/nct6687 VRM MOSFET thermistor readout"),
+    ("show_soc_temp", "SoC Temperature (°C)", "AMD APU SoC die temperature from gpu_metrics"),
     ("show_fan_pct", "Fan PWM Speed (%)", "Onboard nct6686/nct6687 fan duty percentage"),
     ("show_fan_rpm", "Fan Speed (RPM)", "Spinning fan tachometer readout (e.g. 2350R)"),
     ("show_power", "Socket Power (W)", "Total APU package power draw in Watts"),
@@ -225,7 +228,8 @@ class HudTab(Gtk.ScrolledWindow):
             ("Gaming Minimal", {
                 "show_fps": True, "show_cpu_pct": True, "show_cpu_ghz": False, "show_cpu_temp": True,
                 "show_gpu_pct": True, "show_gpu_ghz": True, "show_gpu_temp": True,
-                "show_vram": False, "show_ram": False, "show_mem": True, "show_mem_pct": True,
+                "show_vram": False, "show_vram_temp": True, "show_ram": False, "show_mem": True, "show_mem_pct": True,
+                "show_vrm_temp": False, "show_soc_temp": False,
                 "show_fan_pct": True, "show_fan_rpm": False, "show_power": True,
             }),
             ("All Metrics", {k: True for k, _, _ in _METRIC_ROWS}),
@@ -353,8 +357,13 @@ class HudTab(Gtk.ScrolledWindow):
         if gpu_parts:
             sections.append("GPU " + " ".join(gpu_parts))
 
+        vram_parts = []
         if c.get("show_vram", True):
-            sections.append(f"VRAM {snap.vram_gib:.1f}G" if snap else "VRAM 3.2G")
+            vram_parts.append(f"{snap.vram_gib:.1f}G" if snap else "3.2G")
+        if c.get("show_vram_temp", True) and snap and snap.vram_temp_c is not None:
+            vram_parts.append(f"{snap.vram_temp_c:.0f}°C")
+        if vram_parts:
+            sections.append("VRAM " + " ".join(vram_parts))
         if c.get("show_ram", True):
             sections.append(f"RAM {snap.ram_gib:.1f}G" if snap else "RAM 4.1G")
         if c.get("show_mem", True) or c.get("show_mem_pct", True):
@@ -364,6 +373,16 @@ class HudTab(Gtk.ScrolledWindow):
             if c.get("show_mem_pct", True):
                 mparts.append(f"{snap.mem_pct:.0f}%" if snap else "48%")
             sections.append("MEM " + " ".join(mparts))
+
+        if c.get("show_vrm_temp", True):
+            if snap is None:
+                sections.append("VRM 38°C")
+            elif snap.vrm_temp_c is not None:
+                sections.append(f"VRM {snap.vrm_temp_c:.0f}°C")
+
+        if c.get("show_soc_temp", False):
+            soc_s = f"{snap.soc_temp_c:.0f}°C" if (snap and snap.soc_temp_c is not None) else "46°C"
+            sections.append(f"SOC {soc_s}")
 
         if c.get("show_fan_pct", True) or c.get("show_fan_rpm", False):
             fparts = []

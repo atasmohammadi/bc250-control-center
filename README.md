@@ -37,7 +37,7 @@ An all-in-one native **GTK 4 / Libadwaita** tuning, unlocking, provisioning, ben
 ## Features
 
 - **Dashboard & Live Telemetry Graphs**
-  - Live hero cards for **CPU** (%, peak/avg effective GHz, per-core clocks, clock-stretching %, temp, VID), **GPU** (%, true un-halved GHz, temp, VDDGFX, active CUs), **Power & Cooling** (socket W, SoC temp, fan RPM & PWM %), and **Display & Memory** (live **presented FPS** via zero-injection DRM KMS vblank flip tracking).
+  - Live hero cards for **CPU** (%, peak/avg effective GHz, per-core clocks, clock-stretching %, temp, VID), **GPU** (%, true un-halved GHz, temp, VDDGFX, active CUs, plus auto-detected VRAM temp), **Power & Cooling** (socket W, VRM MOS & SoC temps, fan RPM & PWM %), and **Display & Memory** (live **presented FPS** via zero-injection DRM KMS vblank flip tracking).
   - Accurate **16 GB Unified GDDR6 Memory** breakdown (`VRAM`, `System RAM`, and `Total MEM + %`) — eliminates Linux GTT double-counting so `VRAM + RAM = Total` accurately out of ~15.3 GiB usable GDDR6.
   - Real-time rolling multi-channel Cairo charts (`1m / 2m / 5m` windows) and one-click tuning profiles (**Silent & Cool**, **Balanced**, **Performance**, **Stock Safe**, plus custom saved profiles).
 - **CPU SMU Overclocking, Undervolting & Cold-Boot 8-Core Unlock**
@@ -58,7 +58,7 @@ An all-in-one native **GTK 4 / Libadwaita** tuning, unlocking, provisioning, ben
   - Every benchmark/stress run is saved to SQLite with your full CPU/GPU/CU config snapshot, peak temps, clock stretch %, and **Efficiency (`Score / Watt`)** — sort by best score, best efficiency, or coolest temps, and export **CSV** or **Markdown** reports.
   - Continuous 1 Hz telemetry CSV recorder for gameplay & thermal analysis.
 - **Fresh-Install Provisioner & Always-On Wayland Overlay HUD**
-  - On a brand-new Linux install, provisions all exact boot scripts & systemd services plus the lightweight click-through Wayland HUD ([scripts/bc250-hud.py](scripts/bc250-hud.py) → `~/.local/bin/bc250-hud.py`, configured by `~/.config/bc250-hud.json`) showing **FPS**, **CPU/GPU % & GHz & °C**, accurate unified **VRAM / RAM / MEM %**, **Fan PWM %** (and optional RPM), and **Socket Watts**.
+  - On a brand-new Linux install, provisions all exact boot scripts & systemd services plus the lightweight click-through Wayland HUD ([scripts/bc250-hud.py](scripts/bc250-hud.py) → `~/.local/bin/bc250-hud.py`, configured by `~/.config/bc250-hud.json`) showing **FPS**, **CPU/GPU % & GHz & °C**, accurate unified **VRAM / RAM / MEM %**, **VRM MOS °C**, optional **SoC °C**, **Fan PWM %** (and optional RPM), **Socket Watts**, and **auto-detected VRAM temp** (lights up automatically if `bc250-memory-dkms` or an `amdgpu` `mem` sensor is loaded).
   - Dedicated **Overlay HUD** tab in the app with a **live preview**, corner anchor (`Top Right`, `Top Left`, `Bottom Right`, `Bottom Left`), margins, font size, background opacity, corner radius, refresh interval, text color presets/hex picker, per-metric toggles, quick presets (**Default**, **Gaming Minimal**, **All Metrics**), and one-click service install/start/restart/stop.
 
 ---

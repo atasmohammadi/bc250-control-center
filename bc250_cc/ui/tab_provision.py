@@ -39,7 +39,7 @@ class ProvisionTab(Gtk.ScrolledWindow):
                 f"{hw.cpu_model}  ({'BC-250 Detected (1002:13FE)' if hw.is_bc250 else 'Non-BC-250 / Generic AMD'})"
             ),
             subtitle=GLib.markup_escape_text(
-                f"Kernel {hw.kernel_release} · {hw.cores}c/{hw.threads}t · UMA {hw.vram_carveout_mib} MiB · GTT {hw.gtt_total_mib} MiB · Fan Chip: {hw.nct_name or 'None'}"
+                f"Kernel {hw.kernel_release} · {hw.cores}c/{hw.threads}t · UMA {hw.vram_carveout_mib} MiB · GTT {hw.gtt_total_mib} MiB · Fan/VRM: {hw.nct_name or 'None'} · VRAM Temp: {hw.vram_temp_source or 'not loaded (optional bc250-memory-dkms)'}"
             ),
         )
         b_hw = Gtk.Label(label="BC-250 OK" if hw.is_bc250 else "UNVERIFIED")

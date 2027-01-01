@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 import math
-from typing import Callable, Deque, Dict, List, Optional, Tuple
+from typing import Callable, Deque, Dict, List, Optional, Sequence, Tuple
 
 import cairo
 import gi
@@ -41,6 +41,7 @@ class TelemetryChart(Gtk.DrawingArea):
         auto_scale: bool = False,
         max_points: int = 300,
         height: int = 190,
+        hide_if_empty: Sequence[str] = (),
     ):
         super().__init__()
         self.title = title
@@ -51,6 +52,7 @@ class TelemetryChart(Gtk.DrawingArea):
         self.auto_scale = auto_scale
         self.max_points = max_points
         self.visible_points = 120
+        self.hide_if_empty = set(hide_if_empty)
         self.data: Dict[str, Deque[Optional[float]]] = {
             k: deque(maxlen=max_points) for k, _, _ in series
         }
@@ -131,6 +133,8 @@ class TelemetryChart(Gtk.DrawingArea):
         for key, label, color in reversed(self.series):
             dq = self.data[key]
             cur = dq[-1] if dq else None
+            if cur is None and key in self.hide_if_empty and not any(v is not None for v in dq):
+                continue
             val_str = "--" if cur is None else (f"{cur:.2f}" if (ymax - ymin) <= 6 else f"{cur:.0f}")
             txt = f"{label}: {val_str}{self.y_unit}"
             ext = cr.text_extents(txt)

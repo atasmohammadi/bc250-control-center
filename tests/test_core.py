@@ -114,6 +114,9 @@ class TestCoreModules(unittest.TestCase):
     def test_hud_config_roundtrip_and_sanitization(self):
         self.assertTrue(DEFAULT_HUD_CONFIG["show_fan_pct"])
         self.assertFalse(DEFAULT_HUD_CONFIG["show_fan_rpm"])
+        self.assertTrue(DEFAULT_HUD_CONFIG["show_vram_temp"])
+        self.assertTrue(DEFAULT_HUD_CONFIG["show_vrm_temp"])
+        self.assertFalse(DEFAULT_HUD_CONFIG["show_soc_temp"])
         self.assertEqual(DEFAULT_HUD_CONFIG["position"], "top-right")
 
         bad = sanitize_hud_config(
@@ -159,10 +162,23 @@ class TestCoreModules(unittest.TestCase):
             tdp = Path(td)
             csv_log = TelemetryCsvLogger(logs_dir=tdp / "logs")
             csv_path = csv_log.start("unit")
-            csv_log.write(TelemetrySnapshot(timestamp=1700000000.0, cpu_pct=42.0, cpu_max_ghz=3.7, mem_used_gib=5.2, mem_pct=34.0))
+            csv_log.write(
+                TelemetrySnapshot(
+                    timestamp=1700000000.0,
+                    cpu_pct=42.0,
+                    cpu_max_ghz=3.7,
+                    vrm_temp_c=38.5,
+                    vram_temp_c=54.0,
+                    mem_used_gib=5.2,
+                    mem_pct=34.0,
+                )
+            )
             csv_log.stop()
             self.assertTrue(csv_path.exists())
-            self.assertIn("42.0", csv_path.read_text())
+            csv_txt = csv_path.read_text()
+            self.assertIn("42.0", csv_txt)
+            self.assertIn("38.5", csv_txt)
+            self.assertIn("54.0", csv_txt)
 
             db = TuningHistoryDB(db_path=tdp / "hist.db")
             rid = db.insert_run(
